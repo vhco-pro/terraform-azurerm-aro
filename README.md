@@ -2,11 +2,27 @@
 
 Deploy a private Azure Red Hat OpenShift cluster in an existing virtual network with separate control-plane and worker subnets and route tables.
 
+## Architecture
+
+![ARO uses existing control-plane and worker subnets. Choose the generated service principal or supply managed identities. The module can create DNS records in a private zone. Argo CD connects to the OpenShift API with a service account.](docs/architecture/architecture.svg)
+
+[Editable diagram](docs/architecture/architecture.drawio) · [Source references](docs/architecture/brief.md) · [Networking and role assignments](docs/architecture.md)
+
 ## Usage
 
 See [examples.d](examples.d/) for a deployable service principal example. Set the subscription, supported cluster version and network details. Supply a private DNS zone name and resource group together to create custom API and ingress records. Omitting both leaves the Azure-managed DNS prefix. See [architecture](docs/architecture.md) and Microsoft's [ARO networking requirements](https://learn.microsoft.com/en-us/azure/openshift/concepts-networking).
 
 The API and ingress are private by default. Choose non-overlapping pod and service CIDRs and confirm the available OpenShift version before deployment.
+
+## Features
+
+| Decision | Module behavior |
+| --- | --- |
+| Network | Reads the existing VNet, two subnets and their route tables. The pod and service CIDRs default to `10.128.0.0/14` and `172.30.0.0/16`. |
+| Compute | Configures the control plane and worker profiles separately. The default worker pool has three nodes with 128 GiB disks. |
+| Visibility | The API and ingress are private by default. Change either visibility independently. |
+| DNS | Supply both zone inputs for `api.<cluster>` and `*.apps.<cluster>` A records in the existing private zone. |
+| Identity | Choose the generated service principal or supply managed identities and their role grants. |
 
 ## Cluster identity
 
@@ -33,9 +49,9 @@ managed_identity = {
 
 ## Argo CD
 
-Set `argocd_principal_id` to the Entra object ID of the Argo CD identity to grant Azure Reader on the cluster in either mode. This lets Argo CD read Azure resource metadata. Access to the OpenShift API requires separate credentials, Kubernetes RBAC and connectivity to the private endpoint. Use `cluster_id` for the Azure resource ID and `azurerm_redhat_openshift_cluster.api_url` for the API endpoint.
+The optional `argocd_principal_id` grants Azure Reader on the cluster resource. To sync applications, Argo CD needs a separate OpenShift service account, Kubernetes RBAC and network access to the API.
 
-Choose one owner for the Argo CD cluster Secret. The [automated example](examples.d/onboarding/automated/) writes it directly to the management cluster. The [declarative example](examples.d/onboarding/declarative/) writes the registration to Key Vault and lets External Secrets Operator reconcile it. Both use a [namespace-scoped service account](examples.d/onboarding/workload-rbac.yaml) on the workload cluster. Read the [onboarding notes](examples.d/onboarding/README.md) before deploying.
+Choose one owner for the cluster Secret. [Terraform](examples.d/onboarding/automated/) writes it directly to the management cluster. [External Secrets Operator](examples.d/onboarding/declarative/) reconciles it from Key Vault. See the [onboarding guide](examples.d/onboarding/README.md) for permissions, credentials and rotation.
 
 ## Verification
 
